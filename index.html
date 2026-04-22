@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NEXUS // VERIFICACIÓN BIOMÉTRICA</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;400;600;700&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --c-bg: #020408;
+    --c-primary: #00ff88;
+    --c-accent: #00ccff;
+    --c-danger: #ff3366;
+    --c-warn: #ffaa00;
+    --c-panel: rgba(0,255,136,0.04);
+    --c-border: rgba(0,255,136,0.18);
+    --c-text: #c8ffe8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--c-bg);
+    color: var(--c-text);
+    font-family: 'Rajdhani', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  #canvas-bg {
+    position: fixed; top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 0; pointer-events: none;
+  }
+  #app {
+    position: relative; z-index: 10;
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .panel {
+    background: var(--c-panel);
+    border: 1px solid var(--c-border);
+    backdrop-filter: blur(12px);
+    border-radius: 2px;
+    padding: 32px;
+    width: 100%; max-width: 560px;
+    box-shadow: 0 0 40px rgba(0,255,136,0.08), inset 0 1px 0 rgba(0,255,136,0.1);
+    animation: panelIn 0.5s ease;
+  }
+  @keyframes panelIn {
+    from { opacity:0; transform: translateY(20px); }
+    to   { opacity:1; transform: translateY(0); }
+  }
+  .mono { font-family: 'Share Tech Mono', monospace; }
+  .title {
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--c-primary);
+    letter-spacing: 0.2em;
+    text-shadow: 0 0 20px rgba(0,255,136,0.5);
+  }
+  .subtitle { color: rgba(200,255,232,0.5); font-size: 0.8rem; letter-spacing: 0.15em; }
+  input, textarea, select {
+    width: 100%;
+    background: rgba(0,0,0,0.5);
+    border: 1px solid rgba(0,255,136,0.25);
+    color: var(--c-text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.9rem;
+    padding: 10px 14px;
+    outline: none;
+    border-radius: 1px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  input:focus, textarea:focus, select:focus {
+    border-color: var(--c-primary);
+    box-shadow: 0 0 12px rgba(0,255,136,0.2);
+  }
+  .btn {
+    display: inline-block;
+    background: transparent;
+    border: 1px solid var(--c-primary);
+    color: var(--c-primary);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.85rem;
+    letter-spacing: 0.15em;
+    padding: 10px 24px;
+    cursor: pointer;
+    transition: all 0.2s;
+    width: 100%;
+    text-align: center;
+  }
+  .btn:hover {
+    background: rgba(0,255,136,0.1);
+    box-shadow: 0 0 20px rgba(0,255,136,0.3);
+  }
+  .btn-accent { border-color: var(--c-accent); color: var(--c-accent); }
+  .btn-accent:hover { background: rgba(0,204,255,0.1); box-shadow: 0 0 20px rgba(0,204,255,0.3); }
+  .btn-danger { border-color: var(--c-danger); color: var(--c-danger); }
+  .btn-warn { border-color: var(--c-warn); color: var(--c-warn); }
+  .btn-sm { padding: 6px 12px; font-size: 0.75rem; width: auto; display: inline-block; }
+  .label { font-size: 0.75rem; letter-spacing: 0.1em; color: rgba(200,255,232,0.6); margin-bottom: 6px; display: block; }
+  .field { margin-bottom: 18px; }
+  .sep { border: none; border-top: 1px solid var(--c-border); margin: 20px 0; }
+  .msg {
+    padding: 10px 14px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.8rem;
+    border-radius: 1px;
+    margin-bottom: 14px;
+  }
+  .msg-err { background: rgba(255,51,102,0.1); border: 1px solid rgba(255,51,102,0.4); color: #ff8899; }
+  .msg-ok  { background: rgba(0,255,136,0.07); border: 1px solid rgba(0,255,136,0.35); color: var(--c-primary); }
+  .msg-info{ background: rgba(0,204,255,0.07); border: 1px solid rgba(0,204,255,0.3); color: #88ddff; }
+  .level-bar {
+    display: flex; gap: 6px; margin: 16px 0;
+  }
+  .level-dot {
+    flex: 1; height: 4px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 2px;
+    transition: background 0.4s;
+  }
+  .level-dot.done { background: var(--c-primary); box-shadow: 0 0 8px rgba(0,255,136,0.5); }
+  .level-dot.active { background: var(--c-accent); animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+  .badge {
+    display: inline-block;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.7rem;
+    padding: 2px 8px;
+    border-radius: 1px;
+    letter-spacing: 0.1em;
+  }
+  .badge-green { background: rgba(0,255,136,0.15); border: 1px solid rgba(0,255,136,0.4); color: var(--c-primary); }
+  .badge-blue  { background: rgba(0,204,255,0.1);  border: 1px solid rgba(0,204,255,0.3);  color: var(--c-accent); }
+  .badge-red   { background: rgba(255,51,102,0.1); border: 1px solid rgba(255,51,102,0.3); color: var(--c-danger); }
+  .badge-warn  { background: rgba(255,170,0,0.1);  border: 1px solid rgba(255,170,0,0.3);  color: var(--c-warn); }
+  .scanner {
+    position: relative; overflow: hidden;
+    border: 1px solid var(--c-border);
+    padding: 12px;
+    margin-bottom: 14px;
+  }
+  .scanner::after {
+    content: '';
+    position: absolute; left: 0; top: -100%;
+    width: 100%; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--c-primary), transparent);
+    animation: scan 2.5s linear infinite;
+  }
+  @keyframes scan { to { top: 200%; } }
+  .glow-text { text-shadow: 0 0 15px currentColor; }
+  .admin-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; font-family: 'Share Tech Mono', monospace; }
+  .admin-table th { color: var(--c-accent); padding: 6px 8px; border-bottom: 1px solid var(--c-border); text-align: left; font-weight: 400; letter-spacing: 0.08em; }
+  .admin-table td { padding: 6px 8px; border-bottom: 1px solid rgba(0,255,136,0.06); vertical-align: middle; }
+  .admin-table tr:hover td { background: rgba(0,255,136,0.03); }
+  .link-box {
+    background: rgba(0,0,0,0.6);
+    border: 1px solid var(--c-primary);
+    padding: 14px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.85rem;
+    word-break: break-all;
+    color: var(--c-primary);
+    text-shadow: 0 0 8px rgba(0,255,136,0.4);
+  }
+  .tab-bar { display: flex; gap: 0; margin-bottom: 20px; border-bottom: 1px solid var(--c-border); }
+  .tab-btn {
+    background: transparent; border: none;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.78rem; letter-spacing: 0.1em;
+    color: rgba(200,255,232,0.4); padding: 10px 18px;
+    cursor: pointer; transition: all 0.2s;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tab-btn.active { color: var(--c-primary); border-bottom-color: var(--c-primary); }
+  .tab-btn:hover:not(.active) { color: rgba(200,255,232,0.7); }
+  .quiz-opt {
+    display: block; background: rgba(0,0,0,0.3);
+    border: 1px solid rgba(0,255,136,0.15);
+    padding: 10px 14px; margin-bottom: 8px;
+    cursor: pointer; transition: all 0.2s;
+    font-family: 'Share Tech Mono', monospace; font-size: 0.82rem;
+  }
+  .quiz-opt:hover { border-color: var(--c-primary); background: rgba(0,255,136,0.07); }
+  .quiz-opt.selected { border-color: var(--c-primary); background: rgba(0,255,136,0.12); color: var(--c-primary); }
+  .quiz-opt.wrong { border-color: var(--c-danger); background: rgba(255,51,102,0.08); color: var(--c-danger); }
+  .video-preview {
+    width: 100%; max-height: 240px; background: #000; border: 1px solid var(--c-border);
+    border-radius: 2px; margin-bottom: 12px;
+  }
+  .captured-thumb {
+    max-width: 100%; border: 1px solid var(--c-primary); margin-top: 8px;
+  }
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(0,255,136,0.3); }
+</style>
+</head>
+<body>
+
+<canvas id="canvas-bg"></canvas>
+<div id="app">
+  <div id="root"></div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// THREE.JS BACKGROUND
+// ─────────────────────────────────────────────
+(function(){
+  const canvas = document.getElementById('canvas-bg');
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 100);
+  camera.position.z = 3;
+  const N = 800;
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(N*3);
+  for(let i=0;i<N*3;i++) pos[i] = (Math.random()-0.5)*12;
+  geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  const mat = new THREE.PointsMaterial({ color:0x00ff88, size:0.025, transparent:true, opacity:0.5 });
+  const pts = new THREE.Points(geo, mat);
+  scene.add(pts);
+  const gGeo = new THREE.PlaneGeometry(20,20,20,20);
+  const gMat = new THREE.MeshBasicMaterial({ color:0x00ff88, wireframe:true, transparent:true, opacity:0.04 });
+  const grid = new THREE.Mesh(gGeo, gMat);
+  grid.rotation.x = -Math.PI/2.5;
+  grid.position.y = -3;
+  scene.add(grid);
+  const sGeo = new THREE.IcosahedronGeometry(1.2,1);
+  const sMat = new THREE.MeshBasicMaterial({ color:0x00ccff, wireframe:true, transparent:true, opacity:0.06 });
+  const sphere = new THREE.Mesh(sGeo, sMat);
+  scene.add(sphere);
+  window.addEventListener('resize',()=>{
+    camera.aspect = window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+  let t = 0;
+  function animate(){
+    requestAnimationFrame(animate);
+    t += 0.005;
+    pts.rotation.y += 0.0003;
+    sphere.rotation.y += 0.001;
+    sphere.rotation.x += 0.0005;
+    grid.position.z = (t*0.3)%1;
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+
+// ─────────────────────────────────────────────
+// CRYPTO UTILITIES
+// ─────────────────────────────────────────────
+const Crypto = {
+  enc: new TextEncoder(),
+  dec: new TextDecoder(),
+  async deriveKey(password, salt){
+    const keyMat = await crypto.subtle.importKey('raw', this.enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name:'PBKDF2', salt, iterations:310000, hash:'SHA-256' },
+      keyMat, { name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']
+    );
+  },
+  async encrypt(plaintext, password){
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv   = crypto.getRandomValues(new Uint8Array(12));
+    const key  = await this.deriveKey(password, salt);
+    const ct   = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, key, this.enc.encode(plaintext));
+    const buf  = new Uint8Array(salt.byteLength + iv.byteLength + ct.byteLength);
+    buf.set(salt,0); buf.set(iv,16); buf.set(new Uint8Array(ct),28);
+    return btoa(String.fromCharCode(...buf));
+  },
+  async decrypt(b64, password){
+    const buf  = Uint8Array.from(atob(b64), c=>c.charCodeAt(0));
+    const salt = buf.slice(0,16), iv = buf.slice(16,28), ct = buf.slice(28);
+    const key  = await this.deriveKey(password, salt);
+    const pt   = await crypto.subtle.decrypt({ name:'AES-GCM', iv }, key, ct);
+    return this.dec.decode(pt);
+  },
+  async hash(str){
+    const h = await crypto.subtle.digest('SHA-256', this.enc.encode(str));
+    return Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,'0')).join('');
+  },
+  generateToken(n=32){
+    const arr = crypto.getRandomValues(new Uint8Array(n));
+    return Array.from(arr).map(b=>b.toString(16).padStart(2,'0')).join('');
+  }
+};
+
+// ─────────────────────────────────────────────
+// STORAGE
+// ─────────────────────────────────────────────
+const MASTER_KEY = 'NEXUS_MASTER_2077';
+const DB_KEY = 'nxs_db_v1';
+const DB = {
+  async load(){
+    const raw = localStorage.getItem(DB_KEY);
+    if(!raw) return { users:{}, validInvites:['NEXUS-ALPHA-0001','NEXUS-BETA-0002'], adminPass:null };
+    try {
+      const dec = await Crypto.decrypt(raw, MASTER_KEY);
+      return JSON.parse(dec);
+    } catch { return { users:{}, validInvites:['NEXUS-ALPHA-0001','NEXUS-BETA-0002'], adminPass:null }; }
+  },
+  async save(data){
+    const enc = await Crypto.encrypt(JSON.stringify(data), MASTER_KEY);
+    localStorage.setItem(DB_KEY, enc);
+  }
+};
+
+// ─────────────────────────────────────────────
+// LEVEL SYSTEM
+// ─────────────────────────────────────────────
+const LEVELS = [
+  { id: 0, name: 'REGISTRO', desc: 'Crear cuenta segura' },
+  { id: 1, name: 'VERIFICACIÓN QUIZ', desc: 'Demuestra tu conocimiento' },
+  { id: 2, name: 'VIDEO SELFIE', desc: 'Verificación biométrica' },
+  { id: 3, name: 'CÓDIGO DE INVITACIÓN', desc: 'Proporciona un código válido' },
+  { id: 4, name: 'VERIFICACIÓN ADMIN', desc: 'Esperando aprobación manual' },
+  { id: 5, name: 'ACCESO CONCEDIDO', desc: 'Enlace cifrado desbloqueado' },
+];
+
+const QUIZ_QUESTIONS = [
+  { q: '¿Qué protocolo usa Signal para el cifrado E2E?', opts:['RSA-2048','Signal Protocol (Double Ratchet)','AES-128-CBC','PGP'], ans:1 },
+  { q: '¿Qué significa OPSEC?', opts:['Open Protocol Security','Operations Security','Optimal Encryption Standard','Online Privacy & Security Control'], ans:1 },
+  { q: '¿Qué es un nonce en criptografía?', opts:['Una contraseña temporal','Un número usado una sola vez','Un tipo de hash','Un certificado digital'], ans:1 },
+  { q: '¿Para qué sirve Tor Browser?', opts:['Acelerar la conexión','Anonimizar el tráfico IP','Cifrar archivos locales','Crear VPNs'], ans:1 },
+];
+
+// ─────────────────────────────────────────────
+// GLOBAL STATE + TIMEOUT
+// ─────────────────────────────────────────────
+let STATE = {
+  view: 'landing',
+  user: null,
+  db: null,
+  quizIdx: 0, quizScore: 0, quizDone: false,
+  videoSubmitted: false,
+  inviteUsed: false,
+  adminApproved: false,
+  msg: null,
+  adminTab: 'users',
+  browserFP: '',
+  _adminAuth: false,          // Indica si la segunda verificación admin fue superada
+  inactivityTimer: null,
+};
+
+const INACTIVITY_TIMEOUT = 300000; // 5 minutos
+function resetInactivityTimer(){
+  if(STATE.inactivityTimer) clearTimeout(STATE.inactivityTimer);
+  if(STATE.user) {
+    STATE.inactivityTimer = setTimeout(() => {
+      if(STATE.user) {
+        doLogout();
+        msg('Sesión cerrada por inactividad', 'info');
+      }
+    }, INACTIVITY_TIMEOUT);
+  }
+}
+function setupActivityListeners(){
+  const events = ['mousemove','keydown','click','scroll','touchstart'];
+  events.forEach(ev => document.addEventListener(ev, resetInactivityTimer, {passive: true}));
+}
+setupActivityListeners();
+
+// ─────────────────────────────────────────────
+// BROWSER FINGERPRINT
+// ─────────────────────────────────────────────
+async function getBrowserFP(){
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#00ff88'; ctx.fillRect(0,0,50,50);
+  ctx.fillStyle = '#00ccff'; ctx.font = '14px monospace';
+  ctx.fillText('NXS', 5, 30);
+  const d = canvas.toDataURL();
+  const nav = navigator.userAgent + navigator.language + screen.width + screen.height + new Date().getTimezoneOffset();
+  return (await Crypto.hash(d + nav)).slice(0,16).toUpperCase();
+}
+
+// ─────────────────────────────────────────────
+// RENDER
+// ─────────────────────────────────────────────
+const root = document.getElementById('root');
+function render(){ root.innerHTML = ''; buildView(); }
+function msg(text, type='info'){ STATE.msg = { text, type }; render(); }
+function setView(v){ STATE.view=v; STATE.msg=null; render(); }
+
+async function init(){
+  STATE.db = await DB.load();
+  STATE.browserFP = await getBrowserFP();
+  if(!STATE.db.adminPass){
+    STATE.db.adminPass = await Crypto.hash('admin1234' + MASTER_KEY); // Contraseña admin clásica (ya no se usa directamente)
+    await DB.save(STATE.db);
+  }
+  render();
+}
+
+function buildView(){
+  switch(STATE.view){
+    case 'landing':  viewLanding();  break;
+    case 'login':    viewLogin();    break;
+    case 'register': viewRegister(); break;
+    case 'levels':   viewLevels();   break;
+    case 'admin':    viewAdmin();    break;
+    case 'access':   viewAccess();   break;
+  }
+}
+
+// ── LANDING (sin enlace ADM) ──
+function viewLanding(){
+  const p = panel();
+  p.innerHTML = `
+    <div class="text-center mb-8">
+      <div class="mono text-xs tracking-widest text-green-500 opacity-60 mb-2">// SISTEMA SEGURO v3.0</div>
+      <div class="title text-3xl font-bold glow-text mb-1">NEXUS</div>
+      <div class="subtitle">VERIFICACIÓN MULTINIVEL</div>
+      <div class="mt-4 scanner">
+        <div class="mono text-xs opacity-50">FP_ID: ${STATE.browserFP}</div>
+        <div class="mono text-xs opacity-30">CIFRADO: AES-256-GCM + PBKDF2(310k)</div>
+      </div>
+    </div>
+    <div class="field"><button class="btn" onclick="setView('login')">[ INICIAR SESIÓN ]</button></div>
+    <div class="field"><button class="btn btn-accent" onclick="setView('register')">[ SOLICITAR ACCESO ]</button></div>
+  `;
+  root.appendChild(p);
+}
+
+// ── REGISTER ──
+function viewRegister(){
+  const p = panel();
+  p.innerHTML = `
+    <div class="mb-6"><div class="title text-xl mb-1">// REGISTRO</div><div class="subtitle">CREA TU IDENTIDAD CIFRADA</div></div>
+    ${msgHtml()}
+    <div class="field"><label class="label">ALIAS</label><input id="r-user" type="text" placeholder="alias_anonimo" autocomplete="off"/></div>
+    <div class="field"><label class="label">CONTRASEÑA (mín. 12)</label><input id="r-pass" type="password" placeholder="••••••••••••"/></div>
+    <div class="field"><label class="label">CONFIRMAR</label><input id="r-pass2" type="password" placeholder="••••••••••••"/></div>
+    <div class="field"><label class="label">RAZÓN DE CONTACTO</label><textarea id="r-reason" rows="3" placeholder="¿Por qué quieres acceso?"></textarea></div>
+    <div class="field"><button class="btn" onclick="doRegister()">[ CREAR CUENTA ]</button></div>
+    <div class="field"><button class="btn btn-accent" onclick="setView('landing')">[ VOLVER ]</button></div>
+  `;
+  root.appendChild(p);
+}
+async function doRegister(){
+  const u = v('r-user').trim(), pw = v('r-pass'), pw2 = v('r-pass2'), reason = v('r-reason').trim();
+  if(!u||u.length<3) return msg('Alias mínimo 3 caracteres','err');
+  if(pw.length<12) return msg('Contraseña mínimo 12 caracteres','err');
+  if(pw!==pw2) return msg('Las contraseñas no coinciden','err');
+  if(!reason) return msg('Debes indicar la razón','err');
+  if(STATE.db.users[u]) return msg('Alias ya en uso','err');
+
+  const pwHash = await Crypto.hash(pw + u + MASTER_KEY);
+  const reasonEnc = await Crypto.encrypt(reason, pw + MASTER_KEY);
+  STATE.db.users[u] = {
+    alias: u, pwHash, reasonEnc, level: 0, createdAt: Date.now(), fp: STATE.browserFP,
+    quizPassed: false, videoSent: false, inviteOk: false, adminOk: false, accessLink: null,
+    approved: false, pendingVideo: null, pendingDocImage: null,
+  };
+  await DB.save(STATE.db);
+  STATE.user = u;
+  resetInactivityTimer();
+  setView('levels');
+}
+
+// ── LOGIN ──
+function viewLogin(){
+  const p = panel();
+  p.innerHTML = `
+    <div class="mb-6"><div class="title text-xl mb-1">// AUTENTICACIÓN</div><div class="subtitle">IDENTIFICA TU SESIÓN</div></div>
+    ${msgHtml()}
+    <div class="field"><label class="label">ALIAS</label><input id="l-user" type="text" placeholder="tu_alias"/></div>
+    <div class="field"><label class="label">CONTRASEÑA</label><input id="l-pass" type="password" placeholder="••••••••••••"/></div>
+    <div class="field"><button class="btn" onclick="doLogin()">[ AUTENTICAR ]</button></div>
+    <div class="field"><button class="btn btn-accent" onclick="setView('landing')">[ VOLVER ]</button></div>
+  `;
+  root.appendChild(p);
+}
+async function doLogin(){
+  const u = v('l-user').trim(), pw = v('l-pass');
+  const usr = STATE.db.users[u];
+  if(!usr) return msg('Alias no encontrado','err');
+  const hash = await Crypto.hash(pw + u + MASTER_KEY);
+  if(hash !== usr.pwHash) return msg('Contraseña incorrecta','err');
+  STATE.user = u;
+  resetInactivityTimer();
+  if(usr.approved && usr.accessLink) return setView('access');
+  setView('levels');
+}
+
+// ── LEVELS ──
+function viewLevels(){
+  if(!STATE.user) return setView('login');
+  const usr = STATE.db.users[STATE.user];
+  const level = computeLevel(usr);
+  const p = panel();
+  p.style.maxWidth = '600px';
+
+  let levelContent = '';
+  if(level === 0) levelContent = levelQuiz(usr);
+  else if(level === 1) levelContent = levelVideo(usr);
+  else if(level === 2) levelContent = levelInvite(usr);
+  else if(level === 3) levelContent = levelAdminWait(usr);
+  else if(level >= 4) { setView('access'); return; }
+
+  p.innerHTML = `
+    <div class="flex justify-between items-start mb-4">
+      <div><div class="title text-xl glow-text">NIVEL ${level+1}/4</div><div class="subtitle mt-1">${LEVELS[level+1].name}</div></div>
+      <div class="text-right"><div class="badge badge-blue mono">${STATE.user}</div><div class="mono text-xs opacity-40 mt-1">FP:${STATE.browserFP}</div></div>
+    </div>
+    <div class="level-bar">${[0,1,2,3].map(i=>`<div class="level-dot ${i<level?'done':i===level?'active':''}"></div>`).join('')}</div>
+    ${msgHtml()}
+    ${levelContent}
+    <hr class="sep"/>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-accent btn-sm" onclick="doLogout()">[ SALIR ]</button>
+      <button class="btn btn-warn btn-sm" onclick="showAdminSecondFactor()">[ ACCESO ADMINISTRADOR ]</button>
+    </div>
+  `;
+  root.appendChild(p);
+}
+
+function computeLevel(usr){
+  if(!usr.quizPassed) return 0;
+  if(!usr.videoSent) return 1;
+  if(!usr.inviteOk) return 2;
+  if(!usr.adminOk) return 3;
+  return 4;
+}
+
+// Quiz
+function levelQuiz(usr){
+  const q = QUIZ_QUESTIONS[STATE.quizIdx % QUIZ_QUESTIONS.length];
+  if(STATE.quizDone){
+    return `<div class="msg msg-ok">Quiz superado ✓ (${STATE.quizScore}/${QUIZ_QUESTIONS.length})</div>
+    <button class="btn" onclick="advanceQuiz()">[ CONTINUAR AL NIVEL 2 ]</button>`;
+  }
+  return `
+    <div class="mono text-xs opacity-50 mb-3">PREGUNTA ${STATE.quizIdx+1}/${QUIZ_QUESTIONS.length}</div>
+    <div style="margin-bottom:14px;line-height:1.5;font-size:1rem">${q.q}</div>
+    ${q.opts.map((o,i)=>`<div class="quiz-opt" id="qo${i}" onclick="answerQuiz(${i})">${String.fromCharCode(65+i)}. ${o}</div>`).join('')}
+  `;
+}
+function answerQuiz(i){
+  const q = QUIZ_QUESTIONS[STATE.quizIdx];
+  const opt = document.getElementById('qo'+i);
+  if(i===q.ans){ opt.classList.add('selected'); STATE.quizScore++; }
+  else { opt.classList.add('wrong'); document.getElementById('qo'+q.ans).classList.add('selected'); }
+  document.querySelectorAll('.quiz-opt').forEach(el=>el.onclick=null);
+  setTimeout(()=>{ STATE.quizIdx++; if(STATE.quizIdx >= QUIZ_QUESTIONS.length) STATE.quizDone = true; render(); }, 900);
+}
+async function advanceQuiz(){
+  if(STATE.quizScore < 3){ STATE.msg={text:'Necesitas al menos 3/4 correctas. Reiniciando...',type:'err'}; STATE.quizIdx=0; STATE.quizScore=0; STATE.quizDone=false; return render(); }
+  STATE.db.users[STATE.user].quizPassed = true;
+  await DB.save(STATE.db); setView('levels');
+}
+
+// ── VIDEO SELFIE ──────────────────
+let mediaStream = null;
+let mediaRecorder = null;
+let recordedChunks = [];
+let recordingTimer = null;
+let recordingSeconds = 0;
+let videoBlob = null;
+let docImageBlob = null;
+
+function levelVideo(usr){
+  return `
+    <div class="mono text-xs opacity-50 mb-3">// NIVEL 2 — VERIFICACIÓN BIOMÉTRICA</div>
+    <p style="font-size:0.9rem;opacity:0.8;margin-bottom:12px;">Graba un video selfie de 15-30 segundos. Opcionalmente puedes mostrar un documento de identidad.</p>
+    <div id="video-area">
+      <video id="preview" class="video-preview" autoplay muted playsinline></video>
+      <div class="flex gap-2 mb-3">
+        <button class="btn btn-sm" id="start-record" onclick="startRecording()" style="width:auto;">⦿ GRABAR</button>
+        <button class="btn btn-sm btn-danger" id="stop-record" onclick="stopRecording()" disabled style="width:auto;">■ DETENER</button>
+        <span id="record-timer" class="mono text-sm" style="line-height:2;">00:00</span>
+      </div>
+      <div id="recorded-info" style="display:none;">
+        <div class="msg msg-ok">Video grabado (${recordingSeconds}s)</div>
+        <video id="recorded-video" class="video-preview" controls></video>
+        <div class="mt-3">
+          <button class="btn btn-accent btn-sm" id="capture-doc-btn" onclick="captureDocumentImage()" style="width:auto;">📷 CAPTURAR DOCUMENTO (OPCIONAL)</button>
+          <div id="doc-preview" class="mt-2"></div>
+        </div>
+        <button class="btn mt-4" onclick="submitVideoData()">[ ENVIAR VERIFICACIÓN ]</button>
+      </div>
+    </div>
+  `;
+  setTimeout(() => initCamera(), 100);
+}
+
+async function initCamera(){
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: true });
+    const preview = document.getElementById('preview');
+    if(preview) preview.srcObject = mediaStream;
+  } catch(e) {
+    msg('No se pudo acceder a la cámara/micrófono', 'err');
+  }
+}
+
+function startRecording(){
+  if(!mediaStream) return;
+  recordedChunks = [];
+  mediaRecorder = new MediaRecorder(mediaStream, { mimeType: 'video/webm;codecs=vp9' });
+  mediaRecorder.ondataavailable = e => { if(e.data.size>0) recordedChunks.push(e.data); };
+  mediaRecorder.onstop = () => {
+    videoBlob = new Blob(recordedChunks, {type: 'video/webm'});
+    const videoUrl = URL.createObjectURL(videoBlob);
+    document.getElementById('recorded-info').style.display = 'block';
+    const recVideo = document.getElementById('recorded-video');
+    recVideo.src = videoUrl;
+    document.getElementById('record-timer').innerText = `00:00`;
+    recordingSeconds = Math.min(30, Math.max(15, recordingSeconds));
+  };
+  mediaRecorder.start();
+  recordingSeconds = 0;
+  document.getElementById('start-record').disabled = true;
+  document.getElementById('stop-record').disabled = false;
+  recordingTimer = setInterval(() => {
+    recordingSeconds++;
+    document.getElementById('record-timer').innerText = `${Math.floor(recordingSeconds/60).toString().padStart(2,'0')}:${(recordingSeconds%60).toString().padStart(2,'0')}`;
+    if(recordingSeconds >= 30) stopRecording();
+  }, 1000);
+}
+
+function stopRecording(){
+  if(mediaRecorder && mediaRecorder.state !== 'inactive'){
+    mediaRecorder.stop();
+    clearInterval(recordingTimer);
+    document.getElementById('start-record').disabled = false;
+    document.getElementById('stop-record').disabled = true;
+  }
+}
+
+async function captureDocumentImage(){
+  if(!mediaStream) return;
+  const videoTrack = mediaStream.getVideoTracks()[0];
+  try {
+    const imageCapture = new ImageCapture(videoTrack);
+    const blob = await imageCapture.takePhoto();
+    docImageBlob = blob;
+    const url = URL.createObjectURL(blob);
+    document.getElementById('doc-preview').innerHTML = `<img src="${url}" class="captured-thumb" style="max-width:200px;"/><div class="mono text-xs opacity-60">Documento capturado</div>`;
+  } catch(e) {
+    const video = document.getElementById('preview');
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video,0,0);
+    canvas.toBlob(blob => {
+      docImageBlob = blob;
+      const url = URL.createObjectURL(blob);
+      document.getElementById('doc-preview').innerHTML = `<img src="${url}" class="captured-thumb" style="max-width:200px;"/><div class="mono text-xs opacity-60">Documento capturado</div>`;
+    },'image/jpeg',0.8);
+  }
+}
+
+async function submitVideoData(){
+  if(!videoBlob || recordingSeconds < 15) { msg('El video debe durar al menos 15 segundos','err'); return; }
+  const videoBase64 = await blobToBase64(videoBlob);
+  let docBase64 = null;
+  if(docImageBlob) docBase64 = await blobToBase64(docImageBlob);
+  
+  const usr = STATE.db.users[STATE.user];
+  usr.pendingVideo = await Crypto.encrypt(videoBase64, MASTER_KEY + STATE.user);
+  if(docBase64) usr.pendingDocImage = await Crypto.encrypt(docBase64, MASTER_KEY + STATE.user);
+  usr.videoSent = true;
+  await DB.save(STATE.db);
+  if(mediaStream) mediaStream.getTracks().forEach(t => t.stop());
+  mediaStream = null;
+  setView('levels');
+}
+
+function blobToBase64(blob){
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result.split(',')[1]);
+    reader.readAsDataURL(blob);
+  });
+}
+
+// ── Código de invitación ──
+function levelInvite(usr){
+  return `
+    <div class="mono text-xs opacity-50 mb-3">// NIVEL 3 — CÓDIGO DE INVITACIÓN</div>
+    <p style="font-size:0.9rem;opacity:0.8;margin-bottom:12px;">Introduce el código de invitación.</p>
+    <div class="field"><label class="label">CÓDIGO</label><input id="inv-code" type="text" placeholder="XXXX-XXXX-XXXX" style="letter-spacing:0.2em"/></div>
+    <button class="btn" onclick="checkInvite()">[ VALIDAR CÓDIGO ]</button>
+  `;
+}
+async function checkInvite(){
+  const code = v('inv-code').trim().toUpperCase();
+  const valid = STATE.db.validInvites || ['NEXUS-ALPHA-0001','NEXUS-BETA-0002'];
+  if(!valid.includes(code)) return msg('Código inválido','err');
+  STATE.db.validInvites = valid.filter(c=>c!==code);
+  STATE.db.users[STATE.user].inviteOk = true;
+  await DB.save(STATE.db); setView('levels');
+}
+
+function levelAdminWait(usr){
+  return `
+    <div class="scanner" style="text-align:center;padding:24px">
+      <div class="mono text-sm opacity-70 mb-2">ESPERANDO VERIFICACIÓN ADMIN</div>
+      <div class="mono text-xs opacity-40">Tu video y datos están en revisión</div>
+    </div>
+    <button class="btn mt-4" onclick="setView('levels')">[ ACTUALIZAR ]</button>
+  `;
+}
+
+// ── ACCESO ADMINISTRADOR (Segundo factor) ──
+function showAdminSecondFactor(){
+  // Crear modal simple con prompt (por simplicidad)
+  const hashInput = prompt('🔐 VERIFICACIÓN DE ADMINISTRADOR\n\nIntroduce el HASH de seguridad:');
+  if(!hashInput) return;
+  const nombreInput = prompt('Introduce el NOMBRE clave:');
+  if(!nombreInput) return;
+  
+  // Validación con valores fijos
+  const HASH_SECRETO = 'a163aced3f52c232e4a30e28189516fe';
+  const NOMBRE_SECRETO = 'corazonmallorca';
+  
+  if(hashInput.trim() !== HASH_SECRETO || nombreInput.trim().toLowerCase() !== NOMBRE_SECRETO) {
+    alert('❌ Credenciales de administrador incorrectas.');
+    return;
+  }
+  
+  STATE._adminAuth = true;
+  setView('admin');
+}
+
+// ── ACCESS ──
+async function viewAccess(){
+  if(!STATE.user) return setView('login');
+  const usr = STATE.db.users[STATE.user];
+  if(!usr || !usr.approved) return setView('levels');
+  const p = panel();
+  p.innerHTML = `
+    <div class="text-center mb-6"><div class="title text-2xl glow-text mb-1">ACCESO CONCEDIDO</div><div class="subtitle">ENLACE DE CONTACTO</div></div>
+    <div class="msg msg-ok">Identidad verificada.</div>
+    <div class="link-box" id="enc-link">${usr.accessLink}</div>
+    <div class="mt-4 field"><label class="label">CONTRASEÑA PARA DESCIFRAR</label><input id="dec-pass" type="password" placeholder="Tu contraseña"/></div>
+    <button class="btn mb-3" onclick="decryptLink()">[ DESCIFRAR ENLACE ]</button>
+    <div id="dec-result"></div>
+    <hr class="sep"/>
+    <button class="btn btn-accent btn-sm" onclick="doLogout()">[ SALIR ]</button>
+  `;
+  root.appendChild(p);
+}
+
+async function decryptLink(){
+  const pw = v('dec-pass');
+  const usr = STATE.db.users[STATE.user];
+  try {
+    const link = await Crypto.decrypt(usr.accessLink, MASTER_KEY + STATE.user);
+    document.getElementById('dec-result').innerHTML = `<div class="msg msg-ok"><a href="${link}" target="_blank" style="color:var(--c-primary);">${link}</a></div>`;
+  } catch { document.getElementById('dec-result').innerHTML = `<div class="msg msg-err">Error al descifrar</div>`; }
+}
+
+// ── ADMIN PANEL (ahora sin contraseña si ya pasó segundo factor) ──
+function viewAdmin(){
+  const p = panel(); p.style.maxWidth = '800px';
+  
+  // Si NO está autenticado por segundo factor, mostramos formulario de contraseña clásica (como respaldo)
+  if(!STATE._adminAuth){
+    p.innerHTML = `
+      <div class="mb-6"><div class="title text-xl">// PANEL ADMIN (Acceso clásico)</div></div>
+      ${msgHtml()}
+      <div class="field"><label class="label">CONTRASEÑA ADMIN</label><input id="adm-pw" type="password"/></div>
+      <div class="field"><button class="btn" onclick="doAdminAuth()">[ AUTENTICAR ]</button></div>
+      <div class="field"><button class="btn btn-accent" onclick="setView('landing')">[ VOLVER ]</button></div>
+    `;
+    root.appendChild(p); return;
+  }
+  
+  const users = Object.values(STATE.db.users);
+  const tabContent = buildTabContent(users);
+  p.innerHTML = `
+    <div class="flex justify-between items-center mb-4">
+      <div><div class="title text-xl">// ADMIN PANEL</div><div class="subtitle">${users.length} usuarios</div></div>
+      <button class="btn btn-danger btn-sm" onclick="doAdminLogout()">[ SALIR ]</button>
+    </div>
+    <div class="tab-bar">
+      <button class="tab-btn ${STATE.adminTab==='users'?'active':''}" onclick="setAdminTab('users')">USUARIOS</button>
+      <button class="tab-btn ${STATE.adminTab==='invites'?'active':''}" onclick="setAdminTab('invites')">INVITACIONES</button>
+      <button class="tab-btn ${STATE.adminTab==='link'?'active':''}" onclick="setAdminTab('link')">ASIGNAR ENLACE</button>
+    </div>
+    ${msgHtml()}
+    ${tabContent}
+  `;
+  root.appendChild(p);
+}
+function setAdminTab(tab){ STATE.adminTab = tab; render(); }
+function buildTabContent(users){
+  if(STATE.adminTab === 'users') return adminUsersTable(users);
+  if(STATE.adminTab === 'invites') return adminInvitesTab();
+  if(STATE.adminTab === 'link') return adminLinkTab();
+}
+function adminUsersTable(users){
+  if(!users.length) return `<div class="msg msg-info">Sin usuarios</div>`;
+  return `<div style="overflow-x:auto"><table class="admin-table">
+    <thead><tr><th>ALIAS</th><th>NIVEL</th><th>VIDEO</th><th>ESTADO</th><th>ACCIONES</th></tr></thead>
+    <tbody>
+    ${users.map(u=>{
+      const lv = computeLevel(u);
+      const videoStatus = u.videoSent ? '<span class="badge badge-green">✓</span>' : '<span class="badge badge-warn">✗</span>';
+      const status = u.approved ? '<span class="badge badge-green">APROBADO</span>' : lv<3 ? `<span class="badge badge-blue">LVL ${lv+1}</span>` : '<span class="badge badge-warn">PENDIENTE</span>';
+      return `<tr>
+        <td class="mono">${u.alias}</td><td>${lv}/4</td><td>${videoStatus}</td><td>${status}</td>
+        <td>
+          ${u.pendingVideo ? `<button onclick="adminViewVideo('${u.alias}')" style="background:transparent;border:1px solid #0cf;color:#0cf;padding:2px 6px;margin-right:4px;">VER VIDEO</button>`:''}
+          ${lv>=3&&!u.approved?`<button onclick="adminApprove('${u.alias}')" style="background:transparent;border:1px solid #0f0;color:#0f0;padding:2px 6px;margin-right:4px;">APROBAR</button>`:''}
+          <button onclick="adminDelete('${u.alias}')" style="background:transparent;border:1px solid #f36;color:#f36;padding:2px 6px;">DEL</button>
+        </td>
+      </tr>`;
+    }).join('')}
+    </tbody>
+  </table></div>`;
+}
+async function adminViewVideo(alias){
+  const usr = STATE.db.users[alias];
+  if(!usr.pendingVideo) return msg('No hay video','info');
+  try {
+    const videoB64 = await Crypto.decrypt(usr.pendingVideo, MASTER_KEY + alias);
+    const docB64 = usr.pendingDocImage ? await Crypto.decrypt(usr.pendingDocImage, MASTER_KEY + alias) : null;
+    const w = window.open('','_blank','width=700,height=500');
+    w.document.write(`
+      <html><head><title>Video de ${alias}</title></head><body style="background:#111;color:#0f0;font-family:monospace;padding:20px;">
+      <h2>Video de ${alias}</h2>
+      <video controls width="640" src="data:video/webm;base64,${videoB64}"></video>
+      ${docB64 ? `<h3>Documento</h3><img src="data:image/jpeg;base64,${docB64}" style="max-width:400px;"/>` : ''}
+      <p><a href="#" onclick="window.close()">Cerrar</a></p>
+      </body></html>
+    `);
+  } catch(e) { msg('Error al descifrar video','err'); }
+}
+function adminInvitesTab(){
+  const inv = STATE.db.validInvites || ['NEXUS-ALPHA-0001','NEXUS-BETA-0002'];
+  return `
+    <div class="mono text-xs opacity-50 mb-3">// CÓDIGOS ACTIVOS</div>
+    ${inv.map(c=>`<div class="link-box mb-2 flex justify-between"><span>${c}</span><button onclick="deleteInvite('${c}')" style="background:transparent;border:1px solid #f36;color:#f36;padding:2px 8px;">DEL</button></div>`).join('')}
+    <hr class="sep"/>
+    <div class="field"><label class="label">NUEVO CÓDIGO</label><input id="new-inv" placeholder="NEXUS-GAMMA-0003"/></div>
+    <button class="btn" onclick="addInvite()">[ AÑADIR ]</button>
+  `;
+}
+function adminLinkTab(){
+  return `
+    <div class="mono text-xs opacity-50 mb-3">// ASIGNAR ENLACE CIFRADO</div>
+    <div class="field"><label class="label">ENLACE (Signal/Wickr/...)</label><input id="chat-link" placeholder="https://..."/></div>
+    <div class="field"><label class="label">USUARIO</label><select id="chat-user">${Object.values(STATE.db.users).filter(u=>u.adminOk||u.approved||u.videoSent).map(u=>`<option>${u.alias}</option>`).join('')}</select></div>
+    <button class="btn" onclick="setAccessLink()">[ CIFRAR Y ASIGNAR ]</button>
+  `;
+}
+async function doAdminAuth(){
+  const pw = v('adm-pw');
+  if(await Crypto.hash(pw + MASTER_KEY) !== STATE.db.adminPass) return msg('Contraseña incorrecta','err');
+  STATE._adminAuth = true; render();
+}
+function doAdminLogout(){ STATE._adminAuth=false; setView('landing'); }
+async function adminApprove(alias){
+  STATE.db.users[alias].adminOk = true;
+  STATE.db.users[alias].approved = true;
+  await DB.save(STATE.db);
+  msg(`Usuario ${alias} aprobado.`,'ok');
+}
+async function adminDelete(alias){
+  if(!confirm(`Eliminar ${alias}?`)) return;
+  delete STATE.db.users[alias];
+  await DB.save(STATE.db); render();
+}
+async function addInvite(){
+  const code = v('new-inv').trim().toUpperCase();
+  if(!code) return;
+  if(!STATE.db.validInvites) STATE.db.validInvites = ['NEXUS-ALPHA-0001','NEXUS-BETA-0002'];
+  STATE.db.validInvites.push(code);
+  await DB.save(STATE.db); render();
+}
+async function deleteInvite(code){
+  STATE.db.validInvites = STATE.db.validInvites.filter(c=>c!==code);
+  await DB.save(STATE.db); render();
+}
+async function setAccessLink(){
+  const link = v('chat-link'), alias = v('chat-user');
+  if(!link||!alias) return msg('Completa campos','err');
+  const enc = await Crypto.encrypt(link, MASTER_KEY + alias);
+  STATE.db.users[alias].accessLink = enc;
+  STATE.db.users[alias].approved = true;
+  await DB.save(STATE.db);
+  msg('Enlace asignado','ok');
+}
+
+// ── HELPERS ──
+function panel(){ const d=document.createElement('div'); d.className='panel'; return d; }
+function v(id){ return (document.getElementById(id)||{}).value||''; }
+function msgHtml(){
+  if(!STATE.msg) return '';
+  const t = STATE.msg.type;
+  return `<div class="msg ${t==='err'?'msg-err':t==='ok'?'msg-ok':'msg-info'}">${STATE.msg.text}</div>`;
+}
+function doLogout(){
+  if(STATE.inactivityTimer) clearTimeout(STATE.inactivityTimer);
+  STATE.user = null; STATE.quizIdx=0; STATE.quizScore=0; STATE.quizDone=false; STATE._adminAuth = false;
+  if(mediaStream) mediaStream.getTracks().forEach(t=>t.stop());
+  mediaStream = null;
+  setView('landing');
+}
+
+init();
+</script>
+</body>
+</html>
